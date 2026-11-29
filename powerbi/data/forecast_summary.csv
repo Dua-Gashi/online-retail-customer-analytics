@@ -1,0 +1,2 @@
+forecast_start,forecast_end,forecast_total_7_days,backtest_total_error,backtest_avg_weekly_actual,backtest_error_pct,backtest_origins
+2011-12-09,2011-12-15,289634.0,36338.057185401856,230353.4801438849,0.15774911307050427,139

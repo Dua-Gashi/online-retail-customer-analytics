@@ -1,8 +1,8 @@
-Date,Weekday,forecast
-2011-12-09,Friday,55448.0
-2011-12-10,Saturday,0.0
-2011-12-11,Sunday,23127.0
-2011-12-12,Monday,52469.0
-2011-12-13,Tuesday,52205.0
-2011-12-14,Wednesday,53616.0
-2011-12-15,Thursday,52769.0
+Date,Weekday,forecast,Label
+2011-12-09,Friday,55448.0,09.12 Fri
+2011-12-10,Saturday,0.0,10.12 Sat
+2011-12-11,Sunday,23127.0,11.12 Sun
+2011-12-12,Monday,52469.0,12.12 Mon
+2011-12-13,Tuesday,52205.0,13.12 Tue
+2011-12-14,Wednesday,53616.0,14.12 Wed
+2011-12-15,Thursday,52769.0,15.12 Thu

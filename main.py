@@ -23,7 +23,12 @@ from src.forecasting import (
     predict_future,
     save_forecast_figure,
 ) 
-from src.powerbi_export import export_powerbi_tables, validate_export
+from src.powerbi_export import (
+    export_forecast_tables,
+    export_powerbi_tables,
+    validate_export,
+    validate_forecast_export,
+)
 
 def main():
     print("1. Ngarkimi i te dhenave")
@@ -71,6 +76,8 @@ def main():
     print("\n8. Eksporti per Power BI")
     export_powerbi_tables(sales, returns, segments, daily, forecast)
     validate_export()
+    export_forecast_tables(daily, forecast)
+    validate_forecast_export()
     
     print("\nPermbledhje\n")
     print(f"Periudha: {sales["Date"].min().date()} -> {sales["Date"].max().date()}")

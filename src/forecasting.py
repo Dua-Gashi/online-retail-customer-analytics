@@ -577,3 +577,29 @@ def grouped_permutation(model, X, y, groups=FEATURES_GROUPS, n_repeats=20, rando
             increases.append(mean_absolute_error(y, model.predict(shuffled)) - base)
         rows.append({"grupi": name, "MAE_rritje": np.mean(increases), "devijimi": np.std(increases)})
     return pd.DataFrame(rows).sort_values("MAE_rritje", ascending=False)
+
+
+
+
+
+def full_model_comaprison(daily):
+    """Krahasimi i plote ne testim: modelet me parametra te paracaktuar, baseline-t dhe Random Forest i rregulluar"""
+    
+    metrics, _ = compare_models(daily)
+    metrics = metrics.rename(index={"Random Forest": "Random Forest (default)"})
+    _, _, view = final_test_view(daily)
+    tuned = build_metrics_table(view, [("Random Forest (tuned)", "prediction")])
+    table = pd.concat([metrics, tuned])
+    table.index.name = "Model"
+    return table.reset_index()
+
+def weekly_total_error(hz):
+    """Gabimi i totalit 7-ditor: per cdo origjine, totali real kundrejt totalit te parashikuar"""
+    
+    totals = hz.groupby("origin").agg(actual=("actual", "sum"), prediction=("prediction", "sum"))
+    error = (totals["actual"] - totals["prediction"]).abs()
+    return {
+        "gabimi_mesatar_total": float(error.mean()),
+        "total_mesatar_real": float(totals["actual"].mean()),
+        "origjina": int(len(totals))
+    }
