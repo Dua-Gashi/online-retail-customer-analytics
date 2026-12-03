@@ -7,7 +7,18 @@ PROCESSED_DIR = Path(__file__).resolve().parent.parent / "data" / "processed"
 PRODUCT_CODE_PATTERN = r"^\d{5}"
 
 def load_data(path=RAW_PATH):
-    """Ngarko te dhenat e perpunuar nga CSV"""
+    """Ngarkon te dhenat nga CSV. Nese CSV mungon por ekziston Excel-i, e krijon vete."""
+    path = Path(path)
+    if not path.exists():
+        xlsx = path.with_suffix(".xlsx")
+        if not xlsx.exists():
+            raise FileNotFoundError(
+                f"Mungon {path.name}. Shkarko Online Retail II nga UCI dhe vendose {xlsx.name} te {path.parent}"
+            )
+        print(f"{path.name} mungon: po e krijoj nga {xlsx.name} (zgjat disa minuta)...")
+        sheets = pd.read_excel(xlsx, sheet_name=None)
+        pd.concat(sheets.values(), ignore_index=True).to_csv(path, index=False)
+
     df = pd.read_csv(path, parse_dates=["InvoiceDate"], low_memory=False)
     df["Invoice"] = df["Invoice"].astype(str)
     df["StockCode"] = df["StockCode"].astype(str)
