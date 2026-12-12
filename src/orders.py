@@ -5,18 +5,21 @@ import pandas as pd
 
 MATCH_TYPES = ("full", "partial", "exceeds_sale", "no_sale_found", "no_customer")
 MATCHED_TYPES = ("full", "partial")
+PRODUCT_CODE = r"^\d{5}"
+KINDS = ("void", "return", "adjustment")
+
 
 def match_cancellations(sales, returns, max_age_days=365):
-    """Qifton qdo rresht anulimi me rreshtin e shitjes qe po anulohet.
-    
-    Rregulla: e njejta Customer Id dhe StockCod, shitja me e fundit para anulimit, brenda max_age_days dite.
-    Tiparet e rezultatit:
-        full            sasia e anulur = sasia e shitur
-        partial         sasia e anuluar < sasia e shitur
-        exceeds_sale    sasia e anuluar > sasia e shitjes se gjetur (nuk qifton)
-        no_sale_found   nuk ka shitje te meparshme per kete klient dhe produkt
-        no_customer     anulimi nuk ka Customer ID (nuk qifton)
-    Kthen nje tabel me te njejtin index si 'returns'
+    """Cifton cdo rresht anulimi me rreshtin e shitjes qe po anulohet.
+
+    Rregulla: e njejta Customer ID dhe StockCode, shitja me e fundit para anulimit,
+    brenda max_age_days dite. Tipet e rezultatit:
+      full           sasia e anuluar = sasia e shitur
+      partial        sasia e anuluar < sasia e shitur
+      exceeds_sale   sasia e anuluar > sasia e shitjes se gjetur (nuk cifton)
+      no_sale_found  nuk ka shitje te meparshme per kete klient dhe produkt
+      no_customer    anulimi nuk ka Customer ID (nuk cifton)
+    Kthen nje tabele me te njejtin indeks si 'returns'.
     """
     
     out = pd.DataFrame(index=returns.index)
@@ -26,7 +29,7 @@ def match_cancellations(sales, returns, max_age_days=365):
     out["sale_time"] = pd.NaT
     out["sale_date"] = pd.NaT
     out["lag_hours"] = np.nan
-    
+
     cols = ["Customer ID", "StockCode", "InvoiceDate", "Quantity"]
     ret = returns.loc[returns["Customer ID"].notna(), cols].copy()
     if ret.empty:
@@ -126,3 +129,53 @@ def validate_matches(sales, returns, matches):
     assert m["sale_invoice"].isin(sales["Invoice"]).all(), "Fature shitjeje qe nuk ekziston"
     assert (matches["matched"] == matches["match_type"].isin(MATCHED_TYPES)).all(), "matched nuk perputhet me match_type"
     print("Kontrollet e ciftimit te anulimeve: OK")
+
+
+def classify_cancellations(returns, matches, void_hours=24):
+    """Ndan cdo anulim ne nje nga tre rrjedhat:
+      void        produkt, i cifteuar me shitjen, anuluar brenda void_hours (sikur shitja te mos kishte ndodhur)
+      return      produkt, i anuluar me vone ose pa cift (kthim: proces tjeter, me vonese)
+      adjustment  kod qe nuk eshte produkt (tarifa, rregullime manuale, postim)
+    """
+    is_product = returns["StockCode"].astype(str).str.match(PRODUCT_CODE).to_numpy()
+    is_void = (matches["matched"] & (matches["lag_hours"] <= void_hours)).reindex(returns.index).fillna(False).to_numpy()
+    kind = np.select([~is_product, is_void], ["adjustment", "void"], default="return")
+    return pd.Series(kind, index=returns.index, name="kind")
+
+
+def split_cancellations(returns, matches, void_hours=24):
+    """Kthen (voids, returns, adjustments, kind).
+
+    voids i takojne dites se shitjes (zbriten aty), returns mbeten ne daten e regjistrimit,
+    adjustments nuk perzihen me shitjet.
+    """
+    kind = classify_cancellations(returns, matches, void_hours)
+    is_void = (kind == "void").to_numpy()
+    voids = attribute_returns_to_sale_date(returns[is_void], matches.loc[returns.index[is_void]])
+    return voids, returns[(kind == "return").to_numpy()].copy(), returns[(kind == "adjustment").to_numpy()].copy(), kind
+
+
+def cut_at(sales, returns, matches, as_of):
+    """Te dhenat ashtu sic ishin ne nje cast: vetem ngjarjet me kohe <= as_of (pa ndryshuar datat)."""
+    as_of = pd.Timestamp(as_of)
+    mask = (returns["InvoiceDate"] <= as_of).to_numpy()
+    return sales[sales["InvoiceDate"] <= as_of], returns[mask], matches.loc[returns.index[mask]]
+
+
+def stream_report(sales, returns, kind):
+    """Sa peshon secila rrjedhe, ne rreshta, ne vlere dhe si % e shitjeve bruto."""
+    gross = float(sales["Revenue"].sum())
+    t = returns.assign(kind=kind, abs_value=returns["Revenue"].abs()).groupby("kind")["abs_value"].agg(rreshta="size", vlera="sum")
+    t = t.reindex(list(KINDS)).fillna(0)
+    t["% e shitjeve bruto"] = t["vlera"] / gross * 100
+    return t
+
+
+def validate_streams(returns, voids, rets, adj):
+    """Kontrolle: tri rrjedhat ndajne te gjitha anulimet, pa mbivendosje."""
+    assert len(voids) + len(rets) + len(adj) == len(returns), "Rrjedhat nuk e mbulojne gjithe anulimet"
+    ids = list(voids.index) + list(rets.index) + list(adj.index)
+    assert len(set(ids)) == len(ids), "Nje anulim eshte ne me shume se nje rrjedhe"
+    assert (voids["Date"] <= voids["RecordedDate"]).all(), "Void me date shitjeje pas dates se anulimit"
+    assert not adj["StockCode"].astype(str).str.match(PRODUCT_CODE).any(), "Rregullim me kod produkti"
+    print("Kontrollet e rrjedhave te anulimeve: OK")
